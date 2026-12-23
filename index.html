@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f36b16">
+<title>Bijoynagar Unity Run 2027 — Photo Frame</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans Bengali",Arial,sans-serif;color:#182018;background:#f4f5f2}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 12px 36px}
+main{width:min(100%,760px);margin:auto}
+h1{font-size:clamp(20px,4vw,28px);text-align:center;margin:0 0 6px}
+.intro{text-align:center;color:#586158;font-size:14px;line-height:1.7;margin:0 auto 16px}
+.preview-wrap{background:#ddd;border-radius:12px;overflow:hidden;box-shadow:0 6px 22px #0002;line-height:0}
+canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+canvas.dragging{cursor:grabbing}
+.panel{background:#fff;border:1px solid #e4e8e2;border-radius:14px;padding:16px;margin-top:14px;box-shadow:0 3px 14px #0000000a}
+label{display:block;font-weight:700;font-size:14px;margin:12px 0 6px}
+input[type=file]{display:block;width:100%;padding:10px;border:1px solid #d8ded6;border-radius:9px;background:#fafbf9}
+input[type=range]{width:100%;accent-color:#178b39;display:block;margin:8px 0}
+.control-head{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.value{font-variant-numeric:tabular-nums;color:#147a32;font-weight:700;font-size:13px}
+.range-labels{display:flex;justify-content:space-between;color:#707870;font-size:11px;margin-top:-4px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+button{border:0;border-radius:9px;padding:13px 16px;font-weight:750;font-size:14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #91c9a0;outline-offset:2px}
+#download{background:#168b3b;color:#fff;flex:1;min-width:190px}
+#reset{background:#edf0ec;color:#263026}
+.note{font-size:12px;line-height:1.65;color:#667066;margin:12px 0 0}
+.status{font-size:13px;color:#26733a;min-height:20px;margin:8px 0 0}
+@media(max-width:420px){body{padding:12px 8px 24px}.panel{padding:13px}.actions button{width:100%}}
+</style>
+</head>
+<body>
+<main>
+  <h1>BIJOYNAGAR UNITY RUN 2027</h1>
+  <p class="intro">নিজের ছবি যোগ করুন। ফ্রেমের ভেতরে টেনে ছবি সরান, Zoom দিয়ে ছোট-বড় করুন এবং প্রয়োজনমতো অবস্থান ঠিক করুন।</p>
+
+  <div class="preview-wrap">
+    <canvas id="poster" width="1730" height="2048" aria-label="আপনার তৈরি ফটোকার্ডের প্রিভিউ"></canvas>
+  </div>
+
+  <section class="panel">
+    <label for="photo">১. নিজের ছবি নির্বাচন করুন</label>
+    <input id="photo" type="file" accept="image/*">
+
+    <div class="control-head">
+      <label for="zoom">২. ছবির সাইজ (Zoom)</label>
+      <span class="value" id="zoomValue">100%</span>
+    </div>
+    <input id="zoom" type="range" min="25" max="300" step="1" value="100">
+    <div class="range-labels"><span>ছোট</span><span>বড়</span></div>
+
+    <div class="control-head">
+      <label for="horizontal">৩. ডান-বাম সরান</label>
+      <span class="value" id="horizontalValue">মাঝখানে</span>
+    </div>
+    <input id="horizontal" type="range" min="-100" max="100" step="1" value="0">
+    <div class="range-labels"><span>বামে</span><span>ডানে</span></div>
+
+    <div class="control-head">
+      <label for="vertical">৪. উপর-নিচে সরান</label>
+      <span class="value" id="verticalValue">মাঝখানে</span>
+    </div>
+    <input id="vertical" type="range" min="-100" max="100" step="1" value="0">
+    <div class="range-labels"><span>উপরে</span><span>নিচে</span></div>
+
+    <div class="actions">
+      <button id="download" type="button">সম্পূর্ণ ফটোকার্ড PNG ডাউনলোড</button>
+      <button id="reset" type="button">সব রিসেট</button>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite">ছবি আপলোড করলে এখানে প্রিভিউ দেখা যাবে।</p>
+    <p class="note">টিপস: ছবির ওপর মাউস/আঙুল চেপে ধরে টানলেও ডান-বাম ও উপর-নিচে সরাতে পারবেন। Zoom 100% হলে ফ্রেমের কালো অংশ পূর্ণ হবে; 100%-এর নিচে ছবি ছোট হবে এবং চারপাশে কালো জায়গা দেখা যেতে পারে। ডাউনলোডে সম্পূর্ণ 1730 × 2048 পিক্সেলের ফটোকার্ড পাওয়া যাবে।</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const W = 1730, H = 2048;
+  // Measured inner photo window of the supplied poster artwork.
+  const frame = { x: 364, y: 438, w: 1003, h: 1008 };
+
+  const canvas = document.getElementById('poster');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const photoInput = document.getElementById('photo');
+  const zoomInput = document.getElementById('zoom');
+  const horizontalInput = document.getElementById('horizontal');
+  const verticalInput = document.getElementById('vertical');
+  const zoomValue = document.getElementById('zoomValue');
+  const horizontalValue = document.getElementById('horizontalValue');
+  const verticalValue = document.getElementById('verticalValue');
+  const status = document.getElementById('status');
+  const template = new Image();
+
+  let photo = null;
+  let zoom = 1;
+  let panX = 0; // -1 = far left, 0 = center, 1 = far right
+  let panY = 0; // -1 = top, 0 = center, 1 = bottom
+  let dragging = false;
+  let lastPointer = null;
+
+  function dimensions() {
+    if (!photo) return null;
+    const coverScale = Math.max(frame.w / photo.naturalWidth, frame.h / photo.naturalHeight);
+    const scale = coverScale * zoom;
+    return { w: photo.naturalWidth * scale, h: photo.naturalHeight * scale };
+  }
+
+  function draw() {
+    // Base poster contains a transparent opening where its original black rectangle was.
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+
+    if (photo) {
+      const d = dimensions();
+      const rangeX = Math.abs(frame.w - d.w) / 2;
+      const rangeY = Math.abs(frame.h - d.h) / 2;
+      const x = frame.x + (frame.w - d.w) / 2 + panX * rangeX;
+      const y = frame.y + (frame.h - d.h) / 2 + panY * rangeY;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(frame.x, frame.y, frame.w, frame.h);
+      ctx.clip();
+      ctx.fillStyle = '#000';
+      ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
+      ctx.drawImage(photo, x, y, d.w, d.h);
+      ctx.restore();
+    }
+
+    if (template.complete && template.naturalWidth) {
+      ctx.drawImage(template, 0, 0, W, H);
+    }
+  }
+
+  function updateLabels() {
+    zoomValue.textContent = `${Math.round(zoom * 100)}%`;
+    const h = Number(horizontalInput.value);
+    const v = Number(verticalInput.value);
+    horizontalValue.textContent = h === 0 ? 'মাঝখানে' : `${Math.abs(h)}% ${h < 0 ? 'বামে' : 'ডানে'}`;
+    verticalValue.textContent = v === 0 ? 'মাঝখানে' : `${Math.abs(v)}% ${v < 0 ? 'উপরে' : 'নিচে'}`;
+  }
+
+  function syncPositionInputs() {
+    horizontalInput.value = Math.round(panX * 100);
+    verticalInput.value = Math.round(panY * 100);
+    updateLabels();
+  }
+
+  function setStatus(message) { status.textContent = message; }
+
+  template.onload = draw;
+  template.onerror = () => setStatus('পোস্টার টেমপ্লেট লোড হয়নি। নিশ্চিত করুন poster-template.png একই ফোল্ডারে আছে।');
+  template.src = 'poster-template.png';
+
+  photoInput.addEventListener('change', event => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setStatus('অনুগ্রহ করে একটি ছবি ফাইল নির্বাচন করুন।');
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      photo = img;
+      zoom = 1;
+      panX = 0;
+      panY = 0;
+      zoomInput.value = '100';
+      syncPositionInputs();
+      updateLabels();
+      draw();
+      setStatus('ছবি যুক্ত হয়েছে। এখন সাইজ ও অবস্থান ঠিক করুন।');
+      URL.revokeObjectURL(objectUrl);
+    };
+    img.onerror = () => {
+      setStatus('ছবিটি খোলা যায়নি। অন্য ছবি নির্বাচন করুন।');
+      URL.revokeObjectURL(objectUrl);
+    };
+    img.src = objectUrl;
+  });
+
+  zoomInput.addEventListener('input', () => {
+    zoom = Number(zoomInput.value) / 100;
+    updateLabels();
+    draw();
+  });
+
+  horizontalInput.addEventListener('input', () => {
+    panX = Number(horizontalInput.value) / 100;
+    updateLabels();
+    draw();
+  });
+
+  verticalInput.addEventListener('input', () => {
+    panY = Number(verticalInput.value) / 100;
+    updateLabels();
+    draw();
+  });
+
+  function pointerPosition(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * W / rect.width,
+      y: (event.clientY - rect.top) * H / rect.height
+    };
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (!photo) return;
+    const p = pointerPosition(event);
+    if (p.x < frame.x || p.x > frame.x + frame.w || p.y < frame.y || p.y > frame.y + frame.h) return;
+    dragging = true;
+    lastPointer = p;
+    canvas.classList.add('dragging');
+    canvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    if (!dragging || !lastPointer || !photo) return;
+    const p = pointerPosition(event);
+    const d = dimensions();
+    const rangeX = Math.abs(frame.w - d.w) / 2;
+    const rangeY = Math.abs(frame.h - d.h) / 2;
+    if (rangeX > 0) panX = Math.max(-1, Math.min(1, panX + (p.x - lastPointer.x) / rangeX));
+    if (rangeY > 0) panY = Math.max(-1, Math.min(1, panY + (p.y - lastPointer.y) / rangeY));
+    lastPointer = p;
+    syncPositionInputs();
+    draw();
+  });
+
+  function stopDragging() {
+    dragging = false;
+    lastPointer = null;
+    canvas.classList.remove('dragging');
+  }
+  canvas.addEventListener('pointerup', stopDragging);
+  canvas.addEventListener('pointercancel', stopDragging);
+  canvas.addEventListener('lostpointercapture', stopDragging);
+
+  document.getElementById('reset').addEventListener('click', () => {
+    photo = null;
+    photoInput.value = '';
+    zoom = 1;
+    panX = 0;
+    panY = 0;
+    zoomInput.value = '100';
+    syncPositionInputs();
+    draw();
+    setStatus('রিসেট হয়েছে। নতুন ছবি নির্বাচন করুন।');
+  });
+
+  document.getElementById('download').addEventListener('click', () => {
+    if (!photo) {
+      setStatus('ডাউনলোডের আগে নিজের ছবি নির্বাচন করুন।');
+      photoInput.focus();
+      return;
+    }
+    if (!template.complete || !template.naturalWidth) {
+      setStatus('পোস্টার টেমপ্লেট এখনো লোড হয়নি। একটু পরে আবার চেষ্টা করুন।');
+      return;
+    }
+    draw();
+    canvas.toBlob(blob => {
+      if (!blob) {
+        setStatus('PNG তৈরি করা যায়নি। আবার চেষ্টা করুন।');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'bijoynagar-unity-run-2027.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Keep the object URL alive briefly so browser download can start reliably.
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setStatus('সম্পূর্ণ ফটোকার্ড PNG ডাউনলোড শুরু হয়েছে।');
+    }, 'image/png');
+  });
+
+  updateLabels();
+  draw();
+})();
+</script>
+</body>
+</html>
